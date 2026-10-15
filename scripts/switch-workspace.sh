@@ -7,8 +7,21 @@ done
 
 HERDR="${HERDR_BIN_PATH:-herdr}"
 
-selected=$("$HERDR" workspace list | \
-  jq -r '.result.workspaces[] |
+STATE_BASE="${HERDR_PLUGIN_STATE_DIR:-/tmp/herdr-simple-switcher}"
+state_file="$STATE_BASE/prev-workspace"
+
+workspace_json=$("$HERDR" workspace list)
+current_ws=$(echo "$workspace_json" | jq -r '.result.workspaces[] | select(.focused == true) | .workspace_id')
+
+prev_ws=""
+if [[ -f "$state_file" ]]; then
+  prev_ws=$(cat "$state_file")
+fi
+
+selected=$(echo "$workspace_json" | \
+  jq -r --arg prev "$prev_ws" '
+    .result.workspaces as $ws |
+    (($ws | map(select(.workspace_id == $prev))) + ($ws | map(select(.workspace_id != $prev))))[] |
     (if .focused then "* " else "  " end) +
     (.number | tostring) + ": " + .label +
     " (" + (.tab_count | tostring) + " " + (if .tab_count == 1 then "tab" else "tabs" end) + ")" +
@@ -20,4 +33,8 @@ selected=$("$HERDR" workspace list | \
 if [[ -n "$selected" ]]; then
   workspace_id=$(echo "$selected" | cut -f2)
   "$HERDR" workspace focus "$workspace_id" >/dev/null
+  if [[ -n "$current_ws" && "$workspace_id" != "$current_ws" ]]; then
+    mkdir -p "$(dirname "$state_file")"
+    printf '%s\n' "$current_ws" > "$state_file"
+  fi
 fi

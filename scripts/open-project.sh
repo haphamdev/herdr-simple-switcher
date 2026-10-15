@@ -10,6 +10,9 @@ done
 
 HERDR="${HERDR_BIN_PATH:-herdr}"
 
+STATE_BASE="${HERDR_PLUGIN_STATE_DIR:-/tmp/herdr-simple-switcher}"
+state_file="$STATE_BASE/prev-project"
+
 # Popups close when the command exits, so pause on error to keep the message
 # readable before the popup vanishes.
 die() {
@@ -42,10 +45,20 @@ if [[ ! -d "$projects_root" ]]; then
   die "Projects root not found: $projects_root"
 fi
 
-# List every git project as "<workspace>/<project>\t<abs-path>".
+# Identify the currently open project (focused workspace label) and the last one.
+workspace_json=$("$HERDR" workspace list)
+current_project=$(echo "$workspace_json" | jq -r '.result.workspaces[] | select(.focused == true) | .label')
+
+prev_project=""
+if [[ -f "$state_file" ]]; then
+  prev_project=$(cat "$state_file")
+fi
+
+# List every git project as "<workspace>/<project>\t<abs-path>", pinning the last-opened project on top.
 selected=$(fd -H -t d '^\.git$' "$projects_root" \
   --exec sh -c 'p="$1"; ws="$(basename "$(dirname "$p")")"; printf "%s/%s\t%s\n" "$ws" "$(basename "$p")" "$p"' _ {//} |
   sort |
+  awk -F'\t' -v prev="$prev_project" '{ name = $1; sub(/.*\//, "", name); if (prev != "" && name == prev) first = first $0 "\n"; else rest = rest $0 "\n" } END { printf "%s%s", first, rest }' |
   fzf --delimiter=$'\t' --with-nth=1 \
     --prompt="Project > " \
     --reverse --no-multi --exit-0 || true)
@@ -56,7 +69,7 @@ project_path=$(printf '%s' "$selected" | cut -f2)
 project_name=$(basename "$project_path")
 
 # Reuse the workspace whose label matches the project, otherwise create one.
-workspace_id=$("$HERDR" workspace list |
+workspace_id=$(echo "$workspace_json" |
   jq -r --arg label "$project_name" \
     'first(.result.workspaces[] | select(.label == $label) | .workspace_id) // empty')
 
@@ -69,4 +82,9 @@ else
   tab_id=$(printf '%s' "$created" | jq -r '.result.tab.tab_id')
   "$HERDR" workspace focus "$workspace_id" >/dev/null
   "$HERDR" tab focus "$tab_id" >/dev/null
+fi
+
+if [[ -n "$current_project" && "$project_name" != "$current_project" ]]; then
+  mkdir -p "$(dirname "$state_file")"
+  printf '%s\n' "$current_project" > "$state_file"
 fi
