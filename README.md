@@ -1,6 +1,6 @@
 # Simple Switcher
 
-A [Herdr](https://herdr.dev) plugin for fuzzy switching between workspaces, tabs, and agents, and opening projects in new tabs, using [fzf](https://github.com/junegunn/fzf).
+A [Herdr](https://herdr.dev) plugin for fuzzy switching between workspaces, tabs, and agents, and opening projects as workspaces, using [fzf](https://github.com/junegunn/fzf).
 
 ## Requirements
 
@@ -31,7 +31,7 @@ Fuzzy-select an AI agent across all workspaces. Shows agent type, status, and wo
 
 ### Open Project
 
-Fuzzy-select a Git project and open it in a new tab.
+Fuzzy-select a Git project and open it as a workspace.
 
 **How projects are discovered.** Point `PROJECTS_ROOT` at a directory laid out as `<workspace>/<project>`. The plugin runs `fd` to find every Git repository (a `.git` directory) beneath that root and lists each one as `<workspace>/<project>`, where `<workspace>` is the repository's immediate parent directory name.
 
@@ -58,9 +58,9 @@ personal/togglr
 work/api
 ```
 
-**What happens on select.** Choosing `personal/togglr` opens a new tab whose working directory is `~/projects/personal/togglr`, on the Herdr workspace labeled `personal`. If no workspace with that label exists yet, it is created first.
+**What happens on select.** Choosing `personal/togglr` focuses the Herdr workspace labeled `togglr` if one already exists; otherwise it creates a workspace at `~/projects/personal/togglr` labeled `togglr` and focuses it (workspace + its first tab).
 
-Repositories are matched at any depth, but the workspace label is always the repo's immediate parent directory — so the flat `<workspace>/<project>` layout above is what this action expects.
+The workspace label is the project (repo) directory name, not its parent — the `<workspace>/<project>` form above is only the picker display so you can tell projects apart. Because matching is by that bare project name, two repos sharing a directory name (e.g. `personal/api` and `work/api`), or a pre-existing workspace already labeled `api`, resolve to the same workspace.
 
 Create `config.env` in the plugin config directory. Find the exact path with:
 

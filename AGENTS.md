@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-`herdr-simple-switcher` is a [Herdr](https://herdr.dev) plugin that adds four interactive fuzzy-select popups for navigating a Herdr session: **switch workspace**, **switch tab**, **switch agent**, and **open project**. The three switch actions query the `herdr` CLI, format with `jq`, present via `fzf`, and apply with a `herdr … focus` call. **Open project** discovers git repos under a configurable root and opens the chosen one in a new tab (creating the workspace if needed). Pure bash — no build step, no compiled source. MIT licensed.
+`herdr-simple-switcher` is a [Herdr](https://herdr.dev) plugin that adds four interactive fuzzy-select popups for navigating a Herdr session: **switch workspace**, **switch tab**, **switch agent**, and **open project**. The three switch actions query the `herdr` CLI, format with `jq`, present via `fzf`, and apply with a `herdr … focus` call. **Open project** discovers git repos under a configurable root and opens the chosen one as a workspace — focusing the existing project-named workspace if one exists, otherwise creating it. Pure bash — no build step, no compiled source. MIT licensed.
 
 ## Architecture & Data Flow
 
@@ -19,12 +19,11 @@ herdr <entity> list           # query state as JSON
 Pattern: **query → format → interact → apply**. `open-project.sh` extends it with a discovery + create step:
 
 ```
-fd -H -t d '^\.git$' $PROJECTS_ROOT  # find repos, emit "ws/proj\tws\tabs-path"
+fd -H -t d '^\.git$' $PROJECTS_ROOT  # find repos, emit "ws/proj\tabs-path"
   → fzf --with-nth=1                 # pick a project
-  → herdr workspace list | jq        # find workspace whose label == ws
-  → herdr tab create --workspace ID --cwd PATH --label PROJ   # reuse workspace
-     (or herdr workspace create --cwd PATH --label ws, then tab rename)  # create it
-  → herdr workspace focus / herdr tab focus                   # apply
+  → herdr workspace list | jq        # find workspace whose label == project
+  → herdr workspace focus ID         # reuse it if found
+     (or herdr workspace create --cwd PATH --label PROJ --no-focus, then workspace focus + tab focus)  # else create
 ```
 
 A `[[startup]]` hook (`scripts/startup-check.sh`) runs once per session and posts a `herdr notification show` toast when the projects root is unconfigured — startup stdout only reaches the plugin log, so user-facing messages must go through the notification CLI. Action commands are likewise non-interactive (no TTY); interactive fzf must run inside a pane, which is why actions delegate to `plugin pane open`.
@@ -43,7 +42,7 @@ Scripts are independent, stateless, argument-free, and interactive-only (no auto
 - `scripts/switch-workspace.sh` — lists workspaces (number, label, tab count with `tab`/`tabs` pluralization); focuses via `herdr workspace focus <workspace_id>`.
 - `scripts/switch-tab.sh` — resolves the current workspace, lists its tabs (`herdr tab list --workspace <WID>`), shows the workspace label in the fzf header; focuses via `herdr tab focus <tab_id>`.
 - `scripts/switch-agent.sh` — lists agents across all workspaces (name, `[agent_status]`, cwd), filters empty agents; focuses via `herdr agent focus <pane_id>`.
-- `scripts/open-project.sh` — `fd`-discovers git repos under `PROJECTS_ROOT` (`<workspace>/<project>` layout), picks one, then reuses or creates the matching-label workspace and opens the project in a new tab via `herdr tab create --cwd <path> --label <project>` (parses `.result.tab.tab_id` / `.result.workspace.workspace_id`). Projects root comes solely from `PROJECTS_ROOT` in `$HERDR_PLUGIN_CONFIG_DIR/config.env` (no env override, no default); if unset the popup prints setup instructions and exits. Error paths use `die()` to pause (`read`) so the message stays readable before the popup closes.
+- `scripts/open-project.sh` — `fd`-discovers git repos under `PROJECTS_ROOT` (`<workspace>/<project>` layout), picks one, then reuses the workspace whose label matches the project name (`herdr workspace list | jq` → `herdr workspace focus`) or creates it via `herdr workspace create --cwd <path> --label <project>` (parses `.result.workspace.workspace_id` / `.result.tab.tab_id`) and focuses the new workspace + first tab. Projects root comes solely from `PROJECTS_ROOT` in `$HERDR_PLUGIN_CONFIG_DIR/config.env` (no env override, no default); if unset the popup prints setup instructions and exits. Error paths use `die()` to pause (`read`) so the message stays readable before the popup closes.
 - `scripts/startup-check.sh` — startup hook; if `PROJECTS_ROOT` is not defined in `config.env`, fires `herdr notification show` to prompt setup. Exits 0 otherwise.
 - `scripts/open-pane.sh` — action launcher; `exec "$HERDR" plugin pane open --plugin simple-switcher --entrypoint "$1"`. One generic script backs all four actions.
 - `config.example.env` — template for the user's `config.env` (copied into the plugin config dir); sets `PROJECTS_ROOT`.
