@@ -19,7 +19,7 @@ herdr <entity> list           # query state as JSON
 Pattern: **query → format → interact → apply**. `open-project.sh` extends it with a discovery + create step:
 
 ```
-fd -H -t d '^\.git$' $PROJECTS_ROOT  # find repos, emit "ws/proj\tabs-path"
+fd -H -t d --min-depth 3 --max-depth 3 '^\.git$' $PROJECTS_ROOT  # only root/group/repo/.git; emit "ws/proj\tabs-path"
   → fzf --with-nth=1                 # pick a project
   → herdr workspace list | jq        # find workspace whose label == project
   → herdr workspace focus ID         # reuse it if found

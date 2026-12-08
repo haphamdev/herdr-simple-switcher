@@ -55,7 +55,8 @@ if [[ -f "$state_file" ]]; then
 fi
 
 # List every git project as "<workspace>/<project>\t<abs-path>", pinning the last-opened project on top.
-selected=$(fd -H -t d '^\.git$' "$projects_root" \
+# Only <root>/<group>/<repo>/.git (depth 3) counts; fd never descends deeper.
+selected=$(fd -H -t d --min-depth 3 --max-depth 3 '^\.git$' "$projects_root" \
   --exec sh -c 'p="$1"; ws="$(basename "$(dirname "$p")")"; printf "%s/%s\t%s\n" "$ws" "$(basename "$p")" "$p"' _ {//} |
   sort |
   awk -F'\t' -v prev="$prev_project" '{ name = $1; sub(/.*\//, "", name); if (prev != "" && name == prev) first = first $0 "\n"; else rest = rest $0 "\n" } END { printf "%s%s", first, rest }' |
